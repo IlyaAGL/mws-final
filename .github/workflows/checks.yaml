@@ -1,0 +1,47 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      check_mode:
+        description: "Full run or controlled failure"
+        required: true
+        default: full
+        type: choice
+        options:
+          - full
+          - failure
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    env:
+      CHECK_MODE: ${{ inputs.check_mode || 'full' }}
+    defaults:
+      run:
+        working-directory: starter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: starter/pom.xml
+      - name: Install dependencies and Chromium
+        run: mvn -B -ntp test-compile exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install --with-deps chromium"
+      - name: Run checks
+        run: java tools/RunChecks.java "$CHECK_MODE"
+      - name: Upload source results and Allure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checks-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            starter/artifacts/
+            starter/target/surefire-reports/
+            starter/target/allure-results/
+          if-no-files-found: warn
+          retention-days: 14
